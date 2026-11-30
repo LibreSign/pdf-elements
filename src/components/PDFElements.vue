@@ -927,9 +927,20 @@ export default defineComponent({
       return viewport
     },
 
-    /** A viewer with its own scrolling style may start to overflow once more pages report their size. */
-    hasOwnScrolling() {
-      return !!this.$el && /(auto|scroll)/.test(window.getComputedStyle(this.$el).overflowY)
+    /**
+     * A viewer that scrolls on its own and has a height that does not follow its content
+     * (explicit length or max-height) may start to overflow once more pages report their size.
+     * An auto-height viewer never does: the window scrolls instead.
+     */
+    hasBoundedHeight() {
+      const root = this.$el
+      if (!root) return false
+      const style = window.getComputedStyle(root)
+      if (!/(auto|scroll)/.test(style.overflowY)) return false
+      const maxHeight = style.maxHeight
+      const height = root.style?.height
+      // A percentage only bounds the viewer when its parent is bounded, which is not known here.
+      return (!!maxHeight && maxHeight !== 'none') || (!!height && height !== 'auto' && !height.endsWith('%'))
     },
 
     /** The PDF page box only: the wrapper also holds the footer, which is not page content. */
@@ -1043,7 +1054,7 @@ export default defineComponent({
       // While the layout is incomplete, a bounded viewer that does not overflow yet is not the
       // scroll container: the request is kept so it can move to the viewer once it overflows.
       const keep = scrolled && !this.isLayoutComplete() &&
-        (!this.isPageAtTop(target.docIndex, target.pageIndex) || (!this.getScrollContainer() && this.hasOwnScrolling()))
+        (!this.isPageAtTop(target.docIndex, target.pageIndex) || (!this.getScrollContainer() && this.hasBoundedHeight()))
       // The request may have been replaced meanwhile (e.g. by a page-change listener).
       if (!keep && this.pendingNavigation === target) this.pendingNavigation = null
     },

@@ -1039,7 +1039,7 @@ describe('PDFElements page navigation', () => {
 
   it('keeps a request made while a bounded viewer does not overflow yet', () => {
     const { ctx, root } = setup([stacked(400, 400)], { ready: false })
-    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ overflowY: 'auto', overflowX: 'visible' } as CSSStyleDeclaration)
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ overflowY: 'auto', overflowX: 'visible', maxHeight: '500px' } as CSSStyleDeclaration)
     Object.defineProperty(root, 'scrollHeight', { value: 500, configurable: true })
     const scrollTo = vi.fn()
     vi.stubGlobal('scrollTo', scrollTo)
@@ -1053,6 +1053,20 @@ describe('PDFElements page navigation', () => {
     ctx.onGeometry(0, 1)
     expect(root.scrollTop).toBe(0)
     expect(ctx.pendingNavigation).toBeNull()
+  })
+
+  it('does not undo window navigation of an auto-height viewer on later geometry reports', () => {
+    const { ctx, root } = setup([stacked(400, 400)], { ready: false })
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ overflowY: 'auto', overflowX: 'visible', maxHeight: 'none' } as CSSStyleDeclaration)
+    Object.defineProperty(root, 'scrollHeight', { value: 500, configurable: true })
+    const scrollTo = vi.fn()
+    vi.stubGlobal('scrollTo', scrollTo)
+    ctx.onGeometry(0, 0)
+    expect(ctx.goToPage(0)).toBe(true)
+    expect(ctx.pendingNavigation).toBeNull()
+    scrollTo.mockClear()
+    ctx.onGeometry(0, 1)
+    expect(scrollTo).not.toHaveBeenCalled()
   })
 
   it('clips the window viewport to the horizontal overflow of the viewer', () => {
