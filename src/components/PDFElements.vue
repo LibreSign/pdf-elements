@@ -912,7 +912,24 @@ export default defineComponent({
         const rect = container.getBoundingClientRect()
         return { top: rect.top, left: rect.left, width: container.clientWidth || 0, height: container.clientHeight || 0, scrollTop: container.scrollTop || 0 }
       }
-      return { top: 0, left: 0, width: window.innerWidth || 0, height: window.innerHeight || 0, scrollTop: window.scrollY || 0 }
+      const viewport = { top: 0, left: 0, width: window.innerWidth || 0, height: window.innerHeight || 0, scrollTop: window.scrollY || 0 }
+      // Only the window scrolls vertically, but a viewer with its own horizontal overflow still clips the pages.
+      const root = this.$el
+      if (root?.getBoundingClientRect && /(auto|scroll|hidden)/.test(window.getComputedStyle(root).overflowX)) {
+        const rect = root.getBoundingClientRect()
+        const left = Math.max(0, rect.left || 0)
+        const right = Math.min(viewport.width, rect.right || 0)
+        if (right > left) {
+          viewport.left = left
+          viewport.width = right - left
+        }
+      }
+      return viewport
+    },
+
+    /** A viewer with its own scrolling style may start to overflow once more pages report their size. */
+    hasOwnScrolling() {
+      return !!this.$el && /(auto|scroll)/.test(window.getComputedStyle(this.$el).overflowY)
     },
 
     /** The PDF page box only: the wrapper also holds the footer, which is not page content. */
@@ -1023,7 +1040,10 @@ export default defineComponent({
      * so later geometry reports never undo a scroll made by the user.
      */
     settleNavigation(target, scrolled) {
-      const keep = scrolled && !this.isLayoutComplete() && !this.isPageAtTop(target.docIndex, target.pageIndex)
+      // While the layout is incomplete, a bounded viewer that does not overflow yet is not the
+      // scroll container: the request is kept so it can move to the viewer once it overflows.
+      const keep = scrolled && !this.isLayoutComplete() &&
+        (!this.isPageAtTop(target.docIndex, target.pageIndex) || (!this.getScrollContainer() && this.hasOwnScrolling()))
       // The request may have been replaced meanwhile (e.g. by a page-change listener).
       if (!keep && this.pendingNavigation === target) this.pendingNavigation = null
     },

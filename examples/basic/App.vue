@@ -20,8 +20,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <DocumentsList :documents="fileNames" @remove="removeDocument" />
 
-    <p v-if="currentPage" class="page-status" role="status" data-testid="current-page">
-      Document {{ currentPage.docIndex + 1 }} · Page {{ currentPage.pageIndex + 1 }}
+    <p class="page-status" role="status" data-testid="current-page">
+      <template v-if="currentPage">
+        Document {{ currentPage.docIndex + 1 }} · Page {{ currentPage.pageIndex + 1 }}
+      </template>
     </p>
 
     <section class="viewer">

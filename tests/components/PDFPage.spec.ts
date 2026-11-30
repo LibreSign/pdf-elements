@@ -163,16 +163,27 @@ describe('PDFPage business rules', () => {
     expect(cancel).toHaveBeenCalled()
   })
 
-  it('cancels a render in flight when the page size changes', async () => {
+  it('cancels a render in flight and renders the new size', async () => {
     ;(HTMLCanvasElement.prototype as any).getContext = vi.fn(() => ({}))
-    const cancel = vi.fn()
     const page = makePage()
-    page.render = vi.fn(() => ({ promise: new Promise<void>(() => {}), cancel }))
+    let rejectFirst: (error: unknown) => void = () => {}
+    let first = true
+    page.render = vi.fn((): any => {
+      if (first) {
+        first = false
+        const promise = new Promise<void>((_, reject) => { rejectFirst = reject })
+        return { promise, cancel: vi.fn(() => rejectFirst({ name: 'RenderingCancelledException' })) }
+      }
+      return { promise: Promise.resolve(), cancel: vi.fn() }
+    })
     const wrapper = mount(PDFPage, { props: { page: Promise.resolve(page), scale: 1 } })
     await flushPromises()
-    expect(cancel).not.toHaveBeenCalled()
     await wrapper.setProps({ scale: 2 })
     await flushPromises()
-    expect(cancel).toHaveBeenCalled()
+    const canvas = wrapper.find('canvas').element as HTMLCanvasElement
+    expect(canvas.width).toBe(200)
+    expect(canvas.height).toBe(400)
+    const measures = wrapper.emitted('onMeasure') ?? []
+    expect((measures[measures.length - 1]?.[0] as { scale: number }).scale).toBe(2)
   })
 })

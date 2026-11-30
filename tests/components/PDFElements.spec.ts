@@ -1037,6 +1037,35 @@ describe('PDFElements page navigation', () => {
     expect(ctx.pendingNavigation).toBeNull()
   })
 
+  it('keeps a request made while a bounded viewer does not overflow yet', () => {
+    const { ctx, root } = setup([stacked(400, 400)], { ready: false })
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ overflowY: 'auto', overflowX: 'visible' } as CSSStyleDeclaration)
+    Object.defineProperty(root, 'scrollHeight', { value: 500, configurable: true })
+    const scrollTo = vi.fn()
+    vi.stubGlobal('scrollTo', scrollTo)
+    ctx.onGeometry(0, 0)
+    expect(ctx.goToPage(0)).toBe(true)
+    expect(scrollTo).toHaveBeenCalled() // nothing overflows yet: the window is used
+    expect(ctx.pendingNavigation).toEqual({ docIndex: 0, pageIndex: 0 })
+    // a later page grows and the viewer starts to scroll: the request moves to the viewer
+    Object.defineProperty(root, 'scrollHeight', { value: 100000, configurable: true })
+    root.scrollTop = 30
+    ctx.onGeometry(0, 1)
+    expect(root.scrollTop).toBe(0)
+    expect(ctx.pendingNavigation).toBeNull()
+  })
+
+  it('clips the window viewport to the horizontal overflow of the viewer', () => {
+    const { ctx, root } = setup([[{ top: 0, height: 300, width: 1000 }, { top: 320, height: 300, width: 500 }]], { viewWidth: 600 })
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ overflowY: 'visible', overflowX: 'auto' } as CSSStyleDeclaration)
+    Object.defineProperty(root, 'scrollHeight', { value: 500, configurable: true })
+    vi.stubGlobal('innerWidth', 1200)
+    vi.stubGlobal('innerHeight', 800)
+    ctx.currentVisiblePage = null
+    // page 0 is wider than the 600px viewer, so the fully visible narrow page wins
+    expect(ctx.getCurrentPage()).toEqual({ docIndex: 0, pageIndex: 1 })
+  })
+
   it('lets the latest pending navigation win', () => {
     const { ctx, root, markReady } = setup([stacked(400, 400, 400)], { ready: false })
     ctx.goToPage(2)
