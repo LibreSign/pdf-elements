@@ -416,6 +416,37 @@ describe('PDFElements business rules', () => {
     expect(wrapper.emitted()['pdf-elements:adding-ended']).toEqual([[{ reason: 'cancelled' }]])
   })
 
+  it('drops a queued preview frame when adding ends before it runs', () => {
+    const { ctx } = makeWrapper()
+    ctx.pdfDocuments = [makeDoc()]
+    const frames = new Map<number, FrameRequestCallback>()
+    let lastFrameId = 0
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      lastFrameId += 1
+      frames.set(lastFrameId, callback)
+      return lastFrameId
+    })
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+      frames.delete(id)
+    })
+
+    ctx.startAddingElement({ width: 10, height: 10 })
+    ctx.lastHoverRect = { left: 0, right: 100, top: 0, bottom: 100, width: 100, height: 100 }
+    ctx.handleMouseMove({ clientX: 50, clientY: 50 })
+    ctx.cancelAdding()
+
+    expect(() => frames.forEach(callback => callback(0))).not.toThrow()
+    expect(ctx.previewVisible).toBe(false)
+
+    ctx.startAddingElement({ width: 10, height: 10 })
+    ctx.handleMouseMove({ clientX: 50, clientY: 50 })
+    frames.forEach(callback => callback(0))
+
+    expect(ctx.previewVisible).toBe(true)
+
+    vi.unstubAllGlobals()
+  })
+
   it('starts adding element and prepares preview state', () => {
     const { ctx } = makeWrapper()
     const doc = makeDoc()
