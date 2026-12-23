@@ -59,6 +59,7 @@ export default defineComponent({
       visibleKeys: {} as Record<string, boolean>,
       generation: 0,
       observer: null as IntersectionObserver | null,
+      supportsObserver: typeof IntersectionObserver !== 'undefined',
     }
   },
   watch: {
@@ -72,7 +73,9 @@ export default defineComponent({
     },
   },
   mounted() {
-    if (typeof IntersectionObserver === 'undefined') return
+    // The sidebar may mount (showThumbnails toggled) after navigation already set the page.
+    this.$nextTick(() => this.scrollActiveIntoView())
+    if (!this.supportsObserver) return
     this.observer = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue
@@ -103,14 +106,24 @@ export default defineComponent({
     scrollActiveIntoView() {
       const items = (this.$refs.items || []) as HTMLElement[]
       const active = items.find(el => el.classList?.contains('pdf-thumbnail--active'))
-      active?.scrollIntoView?.({ block: 'nearest' })
+      // Scroll the sidebar itself: scrollIntoView would also move the window away from the selected page.
+      const container = this.$el?.parentElement as HTMLElement | null
+      if (!active || !container) return
+      const activeRect = active.getBoundingClientRect()
+      const containerRect = container.getBoundingClientRect()
+      if (activeRect.top < containerRect.top) {
+        container.scrollTop -= containerRect.top - activeRect.top
+      } else if (activeRect.bottom > containerRect.bottom) {
+        container.scrollTop += activeRect.bottom - containerRect.bottom
+      }
     },
     isActive(docIndex: number, pageIndex: number) {
       return this.currentPage?.docIndex === docIndex && this.currentPage?.pageIndex === pageIndex
     },
     isVisible(docIndex: number, pageIndex: number) {
-      // Without IntersectionObserver every thumbnail renders immediately.
-      return !this.observer || !!this.visibleKeys[`${docIndex}-${pageIndex}`]
+      // Only browsers without IntersectionObserver render every thumbnail immediately;
+      // otherwise wait for the observer, including on the first render.
+      return !this.supportsObserver || !!this.visibleKeys[`${docIndex}-${pageIndex}`]
     },
     getScale(doc: PDFDocumentEntry, pageIndex: number) {
       const baseWidth = doc.pageWidths?.[pageIndex] || 0
