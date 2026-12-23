@@ -996,6 +996,12 @@ export default defineComponent({
       this.previewElement = null
       this.previewVisible = false
       this.detachAddingListeners()
+      // A pointer move can still have a preview frame queued; it would run without a preview element.
+      if (this.hoverRafId) {
+        window.cancelAnimationFrame(this.hoverRafId)
+        this.hoverRafId = 0
+      }
+      this.pendingHoverClientPos = null
 
       if (hadPendingAdd) {
         this.emitAddingEnded(payload)
