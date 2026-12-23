@@ -440,10 +440,13 @@ export default defineComponent({
         const pages = []
         // Page metadata can arrive after a thumbnail has started rendering.
         const pageWidths = reactive(Array<number>(pdfDoc.numPages).fill(0))
+        const pageHeights = reactive(Array<number>(pdfDoc.numPages).fill(0))
         for (let p = 1; p <= pdfDoc.numPages; p++) {
           const pagePromise = pdfDoc.getPage(p)
           pagePromise.then((page) => {
-            pageWidths.splice(p - 1, 1, page.getViewport({ scale: 1 }).width)
+            const viewport = page.getViewport({ scale: 1 })
+            pageWidths.splice(p - 1, 1, viewport.width)
+            pageHeights.splice(p - 1, 1, viewport.height)
             if (this.autoFitZoom) {
               this.scheduleAutoFitZoom()
             }
@@ -460,6 +463,7 @@ export default defineComponent({
           numPages: pdfDoc.numPages,
           pages: rawPages,
           pageWidths,
+          pageHeights,
           pagesScale: Array(pdfDoc.numPages).fill(this.scale),
           allObjects: Array(pdfDoc.numPages).fill(0).map(() => []),
         })

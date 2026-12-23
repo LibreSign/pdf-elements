@@ -131,8 +131,12 @@ export default defineComponent({
     },
     getPlaceholderHeight(doc: PDFDocumentEntry, pageIndex: number) {
       const baseWidth = doc.pageWidths?.[pageIndex] || 0
-      // Approximate A4 ratio until the real canvas is rendered.
-      return baseWidth > 0 ? Math.round(this.width * 1.41) : 0
+      const baseHeight = doc.pageHeights?.[pageIndex] || 0
+      // Reserve the actual canvas size as soon as PDF.js reports the geometry.
+      // Keep a nonzero placeholder even while its metadata is pending.
+      return baseWidth > 0 && baseHeight > 0
+        ? Math.floor(baseHeight * this.getScale(doc, pageIndex))
+        : Math.round(this.width * 1.41)
     },
   },
 })
@@ -150,6 +154,7 @@ export default defineComponent({
 .pdf-thumbnail {
   position: relative;
   display: block;
+  box-sizing: content-box;
   padding: 0;
   border: 2px solid transparent;
   background: #fff;
