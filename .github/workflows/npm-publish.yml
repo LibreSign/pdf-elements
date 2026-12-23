@@ -19,10 +19,19 @@ jobs:
 
     name: Build and publish to npm
     steps:
-      - name: Check actor permission level
-        uses: skjnldsv/check-actor-permission@69e92a3c4711150929bca9fcf34448c5bf5526e7 # v3.0
-        with:
-          require: admin
+      # check-actor-permission only knows admin/write/read and reports the
+      # maintain role as write, so it can't tell maintainers apart from anyone
+      # with push access. Read the role itself instead.
+      - name: Check that the actor is a maintainer or an admin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$ACTOR/permission" --jq .role_name)
+          case "$role" in
+            admin|maintain) echo "$ACTOR has the $role role" ;;
+            *) echo "::error::Only maintainers and admins can publish to npm ($ACTOR has the $role role)"; exit 1 ;;
+          esac
 
       - name: Checkout
         uses: actions/checkout@v7
