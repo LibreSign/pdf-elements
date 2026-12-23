@@ -49,3 +49,24 @@ for (const height of ["300px", "auto"]) {
     await expect(page.getByTestId("current-page")).toHaveText("Document 1 · Page 3");
   });
 }
+
+test("keeps the sidebar within the window when the viewer is taller than the viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await loadViewer(page, "1000px");
+  const sidebar = page.locator(".thumbnails-sidebar");
+  const root = page.locator(".pdf-elements-root");
+  await expect.poll(() => root.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThan(0);
+  await root.evaluate(el => (el as any).__vueParentComponent.proxy.goToPage(4));
+  await expect(page.locator('.pdf-thumbnail[aria-current="page"]')).toHaveAttribute("data-page-index", "4");
+  const withinWindow = () => sidebar.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return rect.top >= -1 && rect.bottom <= window.innerHeight + 1;
+  });
+  await expect.poll(withinWindow).toBe(true);
+
+  // The enclosing window may also scroll, clipping the top of the viewer.
+  await root.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top + 100));
+  await expect.poll(() => root.evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(0);
+  await expect.poll(withinWindow).toBe(true);
+  await expect(page.getByTestId("current-page")).toHaveText("Document 1 · Page 5");
+});
