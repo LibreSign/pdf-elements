@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   <div :style="{ width, height }" class="pdf-elements-root" :class="{ 'pdf-elements-root--thumbnails': showThumbnails }">
     <aside v-if="showThumbnails && pdfDocuments.length" ref="thumbnailsSidebar" class="thumbnails-sidebar">
       <PDFThumbnails
+        ref="thumbnails"
         :documents="pdfDocuments"
         :current-page="currentVisiblePage"
         :width="thumbnailWidth"
@@ -1022,7 +1023,33 @@ export default defineComponent({
       return findMostVisiblePage(rects, viewHeight, { viewWidth, current: known }) ?? known
     },
 
+    syncThumbnailSidebar() {
+      const sidebar = this.$refs.thumbnailsSidebar as HTMLElement | undefined
+      if (!sidebar) return
+      const root = this.$el as HTMLElement
+      const container = this.getScrollContainer()
+      const viewport = this.getScrollViewport(container)
+      const rootRect = root.getBoundingClientRect()
+      // Sticky positioning is relative to the viewer (its nearest overflow
+      // container), even when an ancestor or the window actually scrolls.
+      const top = container === root ? 0 : Math.max(0, viewport.top - rootRect.top)
+      const height = Math.min(root.clientHeight - top,
+        viewport.top + viewport.height - Math.max(rootRect.top, viewport.top),
+        window.innerHeight)
+      if (height <= 0) return
+
+      const topStyle = `${top}px`
+      const heightStyle = `${height}px`
+      if (sidebar.style.top === topStyle && sidebar.style.maxHeight === heightStyle) return
+      sidebar.style.top = topStyle
+      sidebar.style.maxHeight = heightStyle
+      this.$nextTick(() => {
+        (this.$refs.thumbnails as InstanceType<typeof PDFThumbnails> | undefined)?.scrollActiveIntoView()
+      })
+    },
+
     setCurrentPage(page) {
+      this.syncThumbnailSidebar()
       const previous = this.currentVisiblePage
       if (previous && previous.docIndex === page.docIndex && previous.pageIndex === page.pageIndex) return
       this.currentVisiblePage = { docIndex: page.docIndex, pageIndex: page.pageIndex }
@@ -1763,8 +1790,9 @@ export default defineComponent({
     },
     refitForSidebar() {
       // The sidebar changes the width available to the pages: recompute the auto-fit.
-      if (!this.autoFitZoom) return
       this.$nextTick(() => {
+        this.syncThumbnailSidebar()
+        if (!this.autoFitZoom) return
         this.autoFitApplied = false
         this.scheduleAutoFitZoom()
       })
