@@ -38,6 +38,7 @@ export interface PDFDocumentEntry {
   numPages: number
   pages: Promise<unknown>[]
   pageWidths: number[]
+  pageHeights?: number[]
   pagesScale: number[]
   allObjects: PDFElementObject[][]
 }
