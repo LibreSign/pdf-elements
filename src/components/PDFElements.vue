@@ -1032,10 +1032,11 @@ export default defineComponent({
       const rootRect = root.getBoundingClientRect()
       // Sticky positioning is relative to the viewer (its nearest overflow
       // container), even when an ancestor or the window actually scrolls.
-      const top = container === root ? 0 : Math.max(0, viewport.top - rootRect.top)
-      const height = Math.min(root.clientHeight - top,
-        viewport.top + viewport.height - Math.max(rootRect.top, viewport.top),
-        window.innerHeight)
+      const visibleTop = Math.max(rootRect.top, viewport.top, 0)
+      const visibleBottom = Math.min(rootRect.top + root.clientHeight,
+        viewport.top + viewport.height, window.innerHeight)
+      const top = visibleTop - rootRect.top
+      const height = visibleBottom - visibleTop
       if (height <= 0) return
 
       const topStyle = `${top}px`
