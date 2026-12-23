@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <template>
   <div :style="{ width, height }" class="pdf-elements-root" :class="{ 'pdf-elements-root--thumbnails': showThumbnails }">
-    <aside v-if="showThumbnails && pdfDocuments.length" class="thumbnails-sidebar">
+    <aside v-if="showThumbnails && pdfDocuments.length" ref="thumbnailsSidebar" class="thumbnails-sidebar">
       <PDFThumbnails
         :documents="pdfDocuments"
         :current-page="currentVisiblePage"
@@ -314,6 +314,12 @@ export default defineComponent({
     scale(newScale) {
       if (this.isSyncingScale) return
       this.syncScaleState(newScale)
+    },
+    showThumbnails() {
+      this.refitForSidebar()
+    },
+    thumbnailWidth() {
+      this.refitForSidebar()
     },
   },
   mounted() {
@@ -1750,8 +1756,17 @@ export default defineComponent({
       const containerWidth = this.$el?.clientWidth || 0
       if (!containerWidth || !maxPageWidth) return 1
 
-      const availableWidth = containerWidth - 40
+      const sidebarWidth = (this.$refs.thumbnailsSidebar as HTMLElement | undefined)?.offsetWidth || 0
+      const availableWidth = containerWidth - sidebarWidth - 40
       return Math.max(0.1, Math.min(2, availableWidth / maxPageWidth))
+    },
+    refitForSidebar() {
+      // The sidebar changes the width available to the pages: recompute the auto-fit.
+      if (!this.autoFitZoom) return
+      this.$nextTick(() => {
+        this.autoFitApplied = false
+        this.scheduleAutoFitZoom()
+      })
     },
     scheduleAutoFitZoom() {
       if (this.autoFitApplied) return
@@ -1819,7 +1834,7 @@ export default defineComponent({
   top: 0;
   z-index: 2;
   flex: 0 0 auto;
-  max-height: 100%;
+  max-height: 100vh;
   overflow-y: auto;
   background: #edf2f7;
 }
