@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import PDFThumbnails from '../../src/components/PDFThumbnails.vue'
+import PDFElements from '../../src/components/PDFElements.vue'
+import * as asyncReader from '../../src/utils/asyncReader'
 
 const documents = [{
   name: 'doc',
@@ -108,5 +110,48 @@ describe('PDFThumbnails', () => {
     await wrapper.setProps({ documents: [{ ...documents[0], pages: [Promise.resolve()], pageWidths: [100] }] })
     expect(wrapper.findAll('.pdf-thumbnail')).toHaveLength(1)
     expect(wrapper.findAll('.pdf-thumbnail')[0].element).not.toBe(before)
+  })
+})
+
+// Exercise the actual width producer in PDFElements, not a pre-populated thumbnail fixture.
+describe('PDFThumbnails with asynchronous page metadata', () => {
+  it('uses the configured width when a visible page resolves later', async () => {
+    const makePage = (width: number) => ({
+      getViewport: ({ scale }: { scale: number }) => ({ width: width * scale, height: width * scale }),
+      render: () => ({ promise: Promise.resolve(), cancel() {} }),
+    })
+    let resolvePage!: (page: ReturnType<typeof makePage>) => void
+    const delayed = new Promise<ReturnType<typeof makePage>>(resolve => { resolvePage = resolve })
+    const read = vi.spyOn(asyncReader, 'readAsPDF').mockResolvedValue({
+      numPages: 2,
+      getPage: (index: number) => index === 1 ? Promise.resolve(makePage(600)) : delayed,
+    } as any)
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D)
+    let notify!: IntersectionObserverCallback
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: IntersectionObserverCallback) { notify = callback }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    })
+    const wrapper = mount(PDFElements, {
+      props: { initFiles: ['test.pdf'], showThumbnails: true, thumbnailWidth: 120 },
+    })
+    try {
+      await flushPromises()
+      const buttons = wrapper.findAll('.pdf-thumbnail')
+      expect(buttons).toHaveLength(2)
+      notify(buttons.map(button => ({ isIntersecting: true, target: button.element } as IntersectionObserverEntry)), {} as IntersectionObserver)
+      await flushPromises()
+      expect((buttons[0].find('canvas').element as HTMLCanvasElement).width).toBe(120)
+      resolvePage(makePage(1000))
+      await flushPromises()
+      expect((buttons[1].find('canvas').element as HTMLCanvasElement).width).toBe(120)
+    } finally {
+      wrapper.unmount()
+      context.mockRestore()
+      read.mockRestore()
+      vi.unstubAllGlobals()
+    }
   })
 })

@@ -149,7 +149,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </template>
 
 <script lang="ts">
-import { defineComponent, type PropType, markRaw } from 'vue'
+import { defineComponent, type PropType, markRaw, reactive } from 'vue'
 import PDFPage from './PDFPage.vue'
 import PDFThumbnails from './PDFThumbnails.vue'
 import DraggableElement from './DraggableElement.vue'
@@ -437,7 +437,8 @@ export default defineComponent({
         }
 
         const pages = []
-        const pageWidths = Array(pdfDoc.numPages).fill(0)
+        // Page metadata can arrive after a thumbnail has started rendering.
+        const pageWidths = reactive(Array<number>(pdfDoc.numPages).fill(0))
         for (let p = 1; p <= pdfDoc.numPages; p++) {
           const pagePromise = pdfDoc.getPage(p)
           pagePromise.then((page) => {
